@@ -1,0 +1,260 @@
+
+  <script>
+    (() => {
+      "use strict";
+      const STORAGE_KEY = "case-studio-works-v1";
+      const roleOverlay = document.getElementById("roleOverlay");
+      const rolePicker = document.getElementById("rolePicker");
+      const loginForm = document.getElementById("loginForm");
+      const worksGrid = document.getElementById("worksGrid");
+      const addWorkTop = document.getElementById("addWorkTop");
+      let role = null;
+      let works = [];
+      let activeFilter = "Все";
+      let editingId = null;
+      let imageMode = "link";
+      let uploadedImage = "";
+
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        works = Array.isArray(saved) ? saved : [];
+      } catch (error) {
+        works = [];
+      }
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
+      }
+      function saveWorks() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(works));
+      }
+      function openOverlay(element) {
+        element.classList.add("open");
+        document.body.classList.add("modal-open");
+      }
+      function closeOverlay(element) {
+        element.classList.remove("open");
+        if (!document.querySelector(".overlay.open")) document.body.classList.remove("modal-open");
+      }
+      function showRoleOverlay() {
+        role = null;
+        rolePicker.hidden = false;
+        loginForm.hidden = true;
+        document.getElementById("loginError").textContent = "";
+        document.getElementById("login").value = "";
+        document.getElementById("password").value = "";
+        render();
+        openOverlay(roleOverlay);
+      }
+      function setRole(nextRole) {
+        role = nextRole;
+        closeOverlay(roleOverlay);
+        render();
+      }
+
+      function render() {
+        addWorkTop.hidden = role !== "seller";
+        const visibleWorks = activeFilter === "Все" ? works : works.filter(work => work.category === activeFilter);
+        if (!visibleWorks.length) {
+          worksGrid.innerHTML = role === "seller"
+            ? `<div class="empty-state"><div class="empty-state-inner"><div class="empty-icon">＋</div><h3>Вы ещё не добавили ни одного кейса</h3><p>Добавьте первый проект, чтобы заполнить портфолио.</p><button class="button button-accent" type="button" id="addFirstWork">+ Добавить первую работу</button></div></div>`
+            : `<div class="empty-state"><div class="empty-state-inner"><div class="empty-icon">◇</div><h3>Работы скоро появятся</h3><p>Здесь появятся выбранные проекты студии.</p></div></div>`;
+          const addFirst = document.getElementById("addFirstWork");
+          if (addFirst) addFirst.addEventListener("click", () => openWorkForm());
+          return;
+        }
+        worksGrid.innerHTML = visibleWorks.map(work => `
+          <article class="work-card" data-id="${escapeHtml(work.id)}">
+            <div class="work-image">
+              <img src="${escapeHtml(work.image)}" alt="${escapeHtml(work.title)}" loading="lazy">
+              <span class="work-category">${escapeHtml(work.category)}</span>
+            </div>
+            <div class="work-body">
+              <h3>${escapeHtml(work.title)}</h3>
+              <p>${escapeHtml(work.shortDescription)}</p>
+              <div class="work-actions">
+                <button class="button" type="button" data-detail="${escapeHtml(work.id)}">Открыть подробнее</button>
+                ${role === "seller" ? `<button class="button" type="button" data-edit="${escapeHtml(work.id)}">Редактировать</button><button class="button button-danger" type="button" data-delete="${escapeHtml(work.id)}">Удалить</button>` : ""}
+              </div>
+            </div>
+          </article>
+        `).join("");
+      }
+
+      document.getElementById("clientChoice").addEventListener("click", () => setRole("client"));
+      document.getElementById("sellerChoice").addEventListener("click", () => {
+        rolePicker.hidden = true;
+        loginForm.hidden = false;
+        document.getElementById("login").focus();
+      });
+      document.getElementById("backToRoles").addEventListener("click", () => {
+        rolePicker.hidden = false;
+        loginForm.hidden = true;
+        document.getElementById("loginError").textContent = "";
+      });
+      loginForm.addEventListener("submit", event => {
+        event.preventDefault();
+        const login = document.getElementById("login").value.trim();
+        const password = document.getElementById("password").value;
+        const error = document.getElementById("loginError");
+        if (login === "ADMIN" && password === "admin") {
+          error.textContent = "";
+          setRole("seller");
+        } else {
+          error.textContent = "Неверный логин или пароль.";
+        }
+      });
+      document.getElementById("switchRole").addEventListener("click", showRoleOverlay);
+
+      document.getElementById("menuToggle").addEventListener("click", () => {
+        document.getElementById("navLinks").classList.toggle("open");
+      });
+      document.querySelectorAll("#navLinks a").forEach(link => link.addEventListener("click", () => document.getElementById("navLinks").classList.remove("open")));
+
+      document.querySelectorAll(".filter").forEach(button => button.addEventListener("click", () => {
+        activeFilter = button.dataset.filter;
+        document.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item === button));
+        render();
+      }));
+
+      function resetWorkForm() {
+        editingId = null;
+        uploadedImage = "";
+        document.getElementById("workForm").reset();
+        document.getElementById("workError").textContent = "";
+        document.getElementById("projectImageUrl").hidden = false;
+        document.getElementById("projectImageFile").hidden = true;
+        imageMode = "link";
+        document.querySelectorAll(".image-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.imageTab === "link"));
+      }
+      function openWorkForm(work) {
+        if (role !== "seller") return;
+        resetWorkForm();
+        if (work) {
+          editingId = work.id;
+          document.getElementById("projectTitle").value = work.title;
+          document.getElementById("projectCategory").value = work.category;
+          document.getElementById("projectUrl").value = work.url || "";
+          document.getElementById("projectShort").value = work.shortDescription;
+          document.getElementById("projectFull").value = work.fullDescription;
+          document.getElementById("projectImageUrl").value = work.image.startsWith("data:image/") ? "" : work.image;
+          if (work.image.startsWith("data:image/")) {
+            uploadedImage = work.image;
+            imageMode = "file";
+            document.getElementById("projectImageUrl").hidden = true;
+            document.getElementById("projectImageFile").hidden = false;
+            document.querySelectorAll(".image-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.imageTab === "file"));
+          }
+        }
+        openOverlay(document.getElementById("workOverlay"));
+      }
+      addWorkTop.addEventListener("click", () => openWorkForm());
+
+      document.querySelectorAll(".image-tab").forEach(tab => tab.addEventListener("click", () => {
+        imageMode = tab.dataset.imageTab;
+        document.querySelectorAll(".image-tab").forEach(item => item.classList.toggle("active", item === tab));
+        document.getElementById("projectImageUrl").hidden = imageMode !== "link";
+        document.getElementById("projectImageFile").hidden = imageMode !== "file";
+      }));
+      document.getElementById("projectImageFile").addEventListener("change", event => {
+        const file = event.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+          document.getElementById("workError").textContent = "Выберите файл изображения.";
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => { uploadedImage = String(reader.result); };
+        reader.onerror = () => { document.getElementById("workError").textContent = "Не удалось прочитать файл."; };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById("workForm").addEventListener("submit", event => {
+        event.preventDefault();
+        if (role !== "seller") return;
+        const title = document.getElementById("projectTitle").value.trim();
+        const category = document.getElementById("projectCategory").value;
+        const url = document.getElementById("projectUrl").value.trim();
+        const shortDescription = document.getElementById("projectShort").value.trim();
+        const fullDescription = document.getElementById("projectFull").value.trim();
+        const linkedImage = document.getElementById("projectImageUrl").value.trim();
+        const image = imageMode === "file" ? uploadedImage : linkedImage;
+        const error = document.getElementById("workError");
+        if (!title || !shortDescription || !fullDescription) {
+          error.textContent = "Заполните обязательные поля.";
+          return;
+        }
+        if (!image) {
+          error.textContent = "Добавьте обложку по ссылке или загрузите файл.";
+          return;
+        }
+        if (url) {
+          try {
+            const parsed = new URL(url);
+            if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
+          } catch (error) {
+            document.getElementById("workError").textContent = "Укажите корректную ссылку на сайт.";
+            return;
+          }
+        }
+        if (editingId) {
+          works = works.map(work => work.id === editingId ? { ...work, title, category, url, shortDescription, fullDescription, image } : work);
+        } else {
+          works.unshift({ id: String(Date.now()), title, category, url, shortDescription, fullDescription, image });
+        }
+        saveWorks();
+        closeOverlay(document.getElementById("workOverlay"));
+        render();
+      });
+
+      worksGrid.addEventListener("click", event => {
+        const detailButton = event.target.closest("[data-detail]");
+        const editButton = event.target.closest("[data-edit]");
+        const deleteButton = event.target.closest("[data-delete]");
+        if (detailButton) {
+          const work = works.find(item => item.id === detailButton.dataset.detail);
+          if (!work) return;
+          document.getElementById("detailImage").src = work.image;
+          document.getElementById("detailImage").alt = work.title;
+          document.getElementById("detailCategory").textContent = work.category;
+          document.getElementById("detailTitle").textContent = work.title;
+          document.getElementById("detailDescription").textContent = work.fullDescription;
+          const link = document.getElementById("detailLink");
+          link.hidden = !work.url;
+          if (work.url) link.href = work.url;
+          openOverlay(document.getElementById("detailOverlay"));
+        }
+        if (editButton) {
+          const work = works.find(item => item.id === editButton.dataset.edit);
+          if (work) openWorkForm(work);
+        }
+        if (deleteButton && role === "seller") {
+          works = works.filter(work => work.id !== deleteButton.dataset.delete);
+          saveWorks();
+          render();
+        }
+      });
+
+      document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => closeOverlay(document.getElementById(button.dataset.close))));
+      document.querySelectorAll(".overlay").forEach(overlay => overlay.addEventListener("click", event => {
+        if (event.target === overlay) closeOverlay(overlay);
+      }));
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape") document.querySelectorAll(".overlay.open").forEach(closeOverlay);
+      });
+
+      const revealObserver = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("visible");
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      document.querySelectorAll(".reveal").forEach(element => revealObserver.observe(element));
+
+      render();
+    })();
+  </script>
+</body>
+</html>

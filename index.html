@@ -1,260 +1,30 @@
-
-  <script>
-    (() => {
-      "use strict";
-      const STORAGE_KEY = "case-studio-works-v1";
-      const roleOverlay = document.getElementById("roleOverlay");
-      const rolePicker = document.getElementById("rolePicker");
-      const loginForm = document.getElementById("loginForm");
-      const worksGrid = document.getElementById("worksGrid");
-      const addWorkTop = document.getElementById("addWorkTop");
-      let role = null;
-      let works = [];
-      let activeFilter = "Все";
-      let editingId = null;
-      let imageMode = "link";
-      let uploadedImage = "";
-
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        works = Array.isArray(saved) ? saved : [];
-      } catch (error) {
-        works = [];
-      }
-
-      function escapeHtml(value) {
-        return String(value).replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
-      }
-      function saveWorks() {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(works));
-      }
-      function openOverlay(element) {
-        element.classList.add("open");
-        document.body.classList.add("modal-open");
-      }
-      function closeOverlay(element) {
-        element.classList.remove("open");
-        if (!document.querySelector(".overlay.open")) document.body.classList.remove("modal-open");
-      }
-      function showRoleOverlay() {
-        role = null;
-        rolePicker.hidden = false;
-        loginForm.hidden = true;
-        document.getElementById("loginError").textContent = "";
-        document.getElementById("login").value = "";
-        document.getElementById("password").value = "";
-        render();
-        openOverlay(roleOverlay);
-      }
-      function setRole(nextRole) {
-        role = nextRole;
-        closeOverlay(roleOverlay);
-        render();
-      }
-
-      function render() {
-        addWorkTop.hidden = role !== "seller";
-        const visibleWorks = activeFilter === "Все" ? works : works.filter(work => work.category === activeFilter);
-        if (!visibleWorks.length) {
-          worksGrid.innerHTML = role === "seller"
-            ? `<div class="empty-state"><div class="empty-state-inner"><div class="empty-icon">＋</div><h3>Вы ещё не добавили ни одного кейса</h3><p>Добавьте первый проект, чтобы заполнить портфолио.</p><button class="button button-accent" type="button" id="addFirstWork">+ Добавить первую работу</button></div></div>`
-            : `<div class="empty-state"><div class="empty-state-inner"><div class="empty-icon">◇</div><h3>Работы скоро появятся</h3><p>Здесь появятся выбранные проекты студии.</p></div></div>`;
-          const addFirst = document.getElementById("addFirstWork");
-          if (addFirst) addFirst.addEventListener("click", () => openWorkForm());
-          return;
-        }
-        worksGrid.innerHTML = visibleWorks.map(work => `
-          <article class="work-card" data-id="${escapeHtml(work.id)}">
-            <div class="work-image">
-              <img src="${escapeHtml(work.image)}" alt="${escapeHtml(work.title)}" loading="lazy">
-              <span class="work-category">${escapeHtml(work.category)}</span>
-            </div>
-            <div class="work-body">
-              <h3>${escapeHtml(work.title)}</h3>
-              <p>${escapeHtml(work.shortDescription)}</p>
-              <div class="work-actions">
-                <button class="button" type="button" data-detail="${escapeHtml(work.id)}">Открыть подробнее</button>
-                ${role === "seller" ? `<button class="button" type="button" data-edit="${escapeHtml(work.id)}">Редактировать</button><button class="button button-danger" type="button" data-delete="${escapeHtml(work.id)}">Удалить</button>` : ""}
-              </div>
-            </div>
-          </article>
-        `).join("");
-      }
-
-      document.getElementById("clientChoice").addEventListener("click", () => setRole("client"));
-      document.getElementById("sellerChoice").addEventListener("click", () => {
-        rolePicker.hidden = true;
-        loginForm.hidden = false;
-        document.getElementById("login").focus();
-      });
-      document.getElementById("backToRoles").addEventListener("click", () => {
-        rolePicker.hidden = false;
-        loginForm.hidden = true;
-        document.getElementById("loginError").textContent = "";
-      });
-      loginForm.addEventListener("submit", event => {
-        event.preventDefault();
-        const login = document.getElementById("login").value.trim();
-        const password = document.getElementById("password").value;
-        const error = document.getElementById("loginError");
-        if (login === "ADMIN" && password === "admin") {
-          error.textContent = "";
-          setRole("seller");
-        } else {
-          error.textContent = "Неверный логин или пароль.";
-        }
-      });
-      document.getElementById("switchRole").addEventListener("click", showRoleOverlay);
-
-      document.getElementById("menuToggle").addEventListener("click", () => {
-        document.getElementById("navLinks").classList.toggle("open");
-      });
-      document.querySelectorAll("#navLinks a").forEach(link => link.addEventListener("click", () => document.getElementById("navLinks").classList.remove("open")));
-
-      document.querySelectorAll(".filter").forEach(button => button.addEventListener("click", () => {
-        activeFilter = button.dataset.filter;
-        document.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item === button));
-        render();
-      }));
-
-      function resetWorkForm() {
-        editingId = null;
-        uploadedImage = "";
-        document.getElementById("workForm").reset();
-        document.getElementById("workError").textContent = "";
-        document.getElementById("projectImageUrl").hidden = false;
-        document.getElementById("projectImageFile").hidden = true;
-        imageMode = "link";
-        document.querySelectorAll(".image-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.imageTab === "link"));
-      }
-      function openWorkForm(work) {
-        if (role !== "seller") return;
-        resetWorkForm();
-        if (work) {
-          editingId = work.id;
-          document.getElementById("projectTitle").value = work.title;
-          document.getElementById("projectCategory").value = work.category;
-          document.getElementById("projectUrl").value = work.url || "";
-          document.getElementById("projectShort").value = work.shortDescription;
-          document.getElementById("projectFull").value = work.fullDescription;
-          document.getElementById("projectImageUrl").value = work.image.startsWith("data:image/") ? "" : work.image;
-          if (work.image.startsWith("data:image/")) {
-            uploadedImage = work.image;
-            imageMode = "file";
-            document.getElementById("projectImageUrl").hidden = true;
-            document.getElementById("projectImageFile").hidden = false;
-            document.querySelectorAll(".image-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.imageTab === "file"));
-          }
-        }
-        openOverlay(document.getElementById("workOverlay"));
-      }
-      addWorkTop.addEventListener("click", () => openWorkForm());
-
-      document.querySelectorAll(".image-tab").forEach(tab => tab.addEventListener("click", () => {
-        imageMode = tab.dataset.imageTab;
-        document.querySelectorAll(".image-tab").forEach(item => item.classList.toggle("active", item === tab));
-        document.getElementById("projectImageUrl").hidden = imageMode !== "link";
-        document.getElementById("projectImageFile").hidden = imageMode !== "file";
-      }));
-      document.getElementById("projectImageFile").addEventListener("change", event => {
-        const file = event.target.files[0];
-        if (!file) return;
-        if (!file.type.startsWith("image/")) {
-          document.getElementById("workError").textContent = "Выберите файл изображения.";
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => { uploadedImage = String(reader.result); };
-        reader.onerror = () => { document.getElementById("workError").textContent = "Не удалось прочитать файл."; };
-        reader.readAsDataURL(file);
-      });
-
-      document.getElementById("workForm").addEventListener("submit", event => {
-        event.preventDefault();
-        if (role !== "seller") return;
-        const title = document.getElementById("projectTitle").value.trim();
-        const category = document.getElementById("projectCategory").value;
-        const url = document.getElementById("projectUrl").value.trim();
-        const shortDescription = document.getElementById("projectShort").value.trim();
-        const fullDescription = document.getElementById("projectFull").value.trim();
-        const linkedImage = document.getElementById("projectImageUrl").value.trim();
-        const image = imageMode === "file" ? uploadedImage : linkedImage;
-        const error = document.getElementById("workError");
-        if (!title || !shortDescription || !fullDescription) {
-          error.textContent = "Заполните обязательные поля.";
-          return;
-        }
-        if (!image) {
-          error.textContent = "Добавьте обложку по ссылке или загрузите файл.";
-          return;
-        }
-        if (url) {
-          try {
-            const parsed = new URL(url);
-            if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
-          } catch (error) {
-            document.getElementById("workError").textContent = "Укажите корректную ссылку на сайт.";
-            return;
-          }
-        }
-        if (editingId) {
-          works = works.map(work => work.id === editingId ? { ...work, title, category, url, shortDescription, fullDescription, image } : work);
-        } else {
-          works.unshift({ id: String(Date.now()), title, category, url, shortDescription, fullDescription, image });
-        }
-        saveWorks();
-        closeOverlay(document.getElementById("workOverlay"));
-        render();
-      });
-
-      worksGrid.addEventListener("click", event => {
-        const detailButton = event.target.closest("[data-detail]");
-        const editButton = event.target.closest("[data-edit]");
-        const deleteButton = event.target.closest("[data-delete]");
-        if (detailButton) {
-          const work = works.find(item => item.id === detailButton.dataset.detail);
-          if (!work) return;
-          document.getElementById("detailImage").src = work.image;
-          document.getElementById("detailImage").alt = work.title;
-          document.getElementById("detailCategory").textContent = work.category;
-          document.getElementById("detailTitle").textContent = work.title;
-          document.getElementById("detailDescription").textContent = work.fullDescription;
-          const link = document.getElementById("detailLink");
-          link.hidden = !work.url;
-          if (work.url) link.href = work.url;
-          openOverlay(document.getElementById("detailOverlay"));
-        }
-        if (editButton) {
-          const work = works.find(item => item.id === editButton.dataset.edit);
-          if (work) openWorkForm(work);
-        }
-        if (deleteButton && role === "seller") {
-          works = works.filter(work => work.id !== deleteButton.dataset.delete);
-          saveWorks();
-          render();
-        }
-      });
-
-      document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => closeOverlay(document.getElementById(button.dataset.close))));
-      document.querySelectorAll(".overlay").forEach(overlay => overlay.addEventListener("click", event => {
-        if (event.target === overlay) closeOverlay(overlay);
-      }));
-      document.addEventListener("keydown", event => {
-        if (event.key === "Escape") document.querySelectorAll(".overlay.open").forEach(closeOverlay);
-      });
-
-      const revealObserver = new IntersectionObserver(entries => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("visible");
-            revealObserver.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.12 });
-      document.querySelectorAll(".reveal").forEach(element => revealObserver.observe(element));
-
-      render();
-    })();
-  </script>
-</body>
-</html>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CASE STUDIO</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Unbounded:wght@600;700&display=swap" rel="stylesheet"><style>
+:root{--bg:#09090b;--text:#f7f7fa;--muted:#9b9ba5;--line:#ffffff1c;--accent:#a6ffcb}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(circle at 80% 10%,#8aa8ff17,transparent 28rem),#09090b;color:var(--text);font-family:Manrope,sans-serif}a{color:inherit;text-decoration:none}button,input,textarea,select{font:inherit}button{cursor:pointer}.wrap{width:min(1180px,calc(100% - 48px));margin:auto}.header{position:fixed;z-index:20;top:16px;left:50%;width:min(1180px,calc(100% - 32px));transform:translateX(-50%)}.nav{height:68px;padding:0 12px 0 18px;display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:17px;background:#0c0c0fdd;backdrop-filter:blur(16px)}.brand{font:700 16px Unbounded,sans-serif}.brand i{color:var(--accent);font-style:normal}.navlinks{display:flex;gap:25px}.navlinks a{color:#c9c9d0;font-size:13px}.actions{display:flex;gap:8px}.button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:11px;background:transparent;color:var(--text);display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}.accent{border-color:var(--accent);background:var(--accent);color:#10120f}.hero{min-height:760px;display:flex;align-items:center;padding-top:100px}.heroGrid{display:grid;grid-template-columns:1.5fr .5fr;align-items:end;gap:40px}.hero h1{margin:0;font:700 clamp(48px,7vw,94px)/.98 Unbounded,sans-serif;letter-spacing:-.07em}.hero h1 span{color:var(--accent)}.heroText{color:var(--muted);line-height:1.75}.heroButtons{display:flex;gap:10px}.section{padding:100px 0}.eyebrow{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}.title{margin:12px 0 34px;font:700 clamp(38px,5vw,68px)/1 Unbounded,sans-serif;letter-spacing:-.055em}.head{display:flex;justify-content:space-between;align-items:end}.filters{display:flex;gap:8px;margin-bottom:24px;overflow:auto}.filter{height:38px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:transparent;color:var(--muted);font-size:12px}.filter.active{background:var(--accent);border-color:var(--accent);color:#111}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.card{overflow:hidden;border:1px solid var(--line);border-radius:18px;background:#ffffff0b;transition:.3s}.card:hover{transform:translateY(-6px);border-color:#a6ffcb55}.cover{aspect-ratio:1.38;background:#17181c}.cover img{width:100%;height:100%;object-fit:cover}.body{padding:18px}.body h3{margin:0 0 8px}.body p{min-height:44px;color:var(--muted);font-size:12px;line-height:1.6}.cardActions{display:flex;flex-wrap:wrap;gap:7px}.cardActions .button{min-height:38px;padding:0 11px;font-size:11px}.danger{color:#ff9d9d;border-color:#ff747455}.empty{grid-column:1/-1;min-height:290px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:18px;text-align:center}.empty div{max-width:420px}.empty h3{margin:10px 0}.empty p{color:var(--muted)}.services{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.service{min-height:300px;padding:28px;border:1px solid var(--line);border-radius:18px;background:#ffffff08;display:flex;flex-direction:column}.service h3{margin:70px 0 10px;font:700 22px Unbounded,sans-serif}.service p{color:var(--muted);font-size:13px;line-height:1.7}.service .button{margin-top:auto;align-self:start}.process{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}.step{min-height:210px;padding:24px 24px 20px 0;border-right:1px solid var(--line)}.step+.step{padding-left:24px}.step:last-child{border:0}.step span{color:var(--accent)}.step h3{margin-top:65px}.step p{color:var(--muted);font-size:12px}.cta{min-height:390px;padding:52px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(120deg,#a6ffcb20,#8aa8ff16);display:flex;align-items:end;justify-content:space-between}.cta h2{max-width:700px;margin:0;font:700 clamp(42px,6vw,74px)/1 Unbounded,sans-serif}.links{display:grid;gap:8px}.links .button{width:180px}footer{padding:28px 0 38px;color:var(--muted);font-size:12px}.foot{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:24px}
+.overlay{position:fixed;z-index:100;inset:0;display:grid;place-items:center;padding:18px;background:#030305ba;backdrop-filter:blur(18px);opacity:0;visibility:hidden}.overlay.open{opacity:1;visibility:visible}.dialog{position:relative;width:min(520px,100%);max-height:calc(100vh - 36px);overflow:auto;padding:32px;border:1px solid var(--line);border-radius:20px;background:#121216f5}.dialog.wide{width:min(760px,100%)}.dialog h2{margin:0 0 8px;font:700 28px Unbounded,sans-serif}.dialog>p{color:var(--muted)}.roles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.role{min-height:92px;padding:18px;border:1px solid var(--line);border-radius:13px;background:#ffffff0c;color:var(--text);display:flex;align-items:end;justify-content:space-between}.role:hover{border-color:var(--accent)}.close{position:absolute;z-index:2;top:14px;right:14px;width:38px;height:38px;border:1px solid var(--line);border-radius:50%;background:#ffffff0a;color:var(--text)}form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.full{grid-column:1/-1}.field{display:grid;gap:7px}.field label{font-size:11px;font-weight:700}.field input,.field textarea,.field select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:9px;background:#ffffff0b;color:var(--text);padding:11px}.field textarea{min-height:90px}.error{grid-column:1/-1;color:#ff7474}.actionsForm{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}.coverDetail{width:100%;aspect-ratio:1.7;object-fit:cover}.detailBody{padding:26px}.detailBody p{color:var(--muted);white-space:pre-wrap;line-height:1.7}.menu{display:none}
+@media(max-width:980px){.navlinks{display:none}.menu{display:inline-flex}.heroGrid{grid-template-columns:1fr}.hero{min-height:680px}.grid{grid-template-columns:1fr 1fr}.services{grid-template-columns:1fr}.process{grid-template-columns:1fr 1fr}.cta{align-items:start;flex-direction:column}}@media(max-width:650px){.wrap{width:calc(100% - 28px)}.header{width:calc(100% - 20px);top:10px}.nav{height:60px}.brand{font-size:14px}.navlinks.open{position:absolute;top:72px;left:0;right:0;display:grid;padding:12px;border:1px solid var(--line);border-radius:14px;background:#0c0c0f}.navlinks.open a{padding:12px}.navlinks,.navProject,.roleTop{display:none}.hero{min-height:620px;padding-top:110px}.hero h1{font-size:43px}.grid{grid-template-columns:1fr}.section{padding:78px 0}.title{font-size:38px}.head{align-items:start;flex-direction:column}.filters{flex-wrap:nowrap;width:100%}.filter{white-space:nowrap}.process{grid-template-columns:1fr}.step,.step+.step{min-height:170px;padding:22px 0;border-right:0;border-bottom:1px solid var(--line)}.cta{min-height:430px;padding:28px 20px}.cta h2{font-size:40px}.links{width:100%}.links .button{width:100%}.roles,form{grid-template-columns:1fr}.full,.error,.actionsForm{grid-column:1}.dialog{padding:24px 18px}.actionsForm{flex-direction:column-reverse}.actionsForm .button{width:100%}.foot{gap:10px}}
+</style></head><body>
+<header class="header"><nav class="nav"><a class="brand" href="#top">CASE STUDIO<i>.</i></a><div class="navlinks" id="navlinks"><a href="#works">Мои работы</a><a href="#services">Услуги</a><a href="#process">Как работаю</a><a href="#contacts">Контакты</a></div><div class="actions"><a class="button accent navProject" href="#contacts">Обсудить проект</a><button class="button roleTop" id="switchRole">Сменить роль</button><button class="button menu" id="menu">☰</button></div></nav></header>
+<main id="top"><section class="hero"><div class="wrap heroGrid"><h1>CASE STUDIO — создаём <span>быстрые</span> и стильные сайты, которые приносят заявки</h1><div><p class="heroText">Проектирую и собираю цифровые продукты с акцентом на дизайн, скорость и результат для бизнеса.</p><div class="heroButtons"><a class="button accent" href="#works">Смотреть работы ↓</a><a class="button" href="#contacts">Написать мне ↗</a></div></div></div></section>
+<section class="section" id="works"><div class="wrap"><div class="head"><div><div class="eyebrow">Портфолио</div><h2 class="title">Мои работы</h2></div><button class="button accent" id="addTop" hidden>+ Добавить работу</button></div><div class="filters" id="filters"><button class="filter active" data-filter="Все">Все</button><button class="filter" data-filter="Лендинг">Лендинги</button><button class="filter" data-filter="Онлайн-запись">Онлайн-запись</button><button class="filter" data-filter="Промо-сайт">Промо-сайты</button><button class="filter" data-filter="Другое">Другое</button></div><div class="grid" id="grid"></div></div></section>
+<section class="section" id="services"><div class="wrap"><div class="eyebrow">Услуги</div><h2 class="title">Что я делаю</h2><div class="services"><article class="service"><span>01</span><h3>Лендинг / Визитка</h3><p>Одностраничный или корпоративный сайт с сильной подачей продукта и понятным призывом к действию.</p><a class="button" href="#contacts">Заказать →</a></article><article class="service"><span>02</span><h3>Сайт с онлайн-записью</h3><p>Удобная система записи клиентов с услугами, мастерами и расписанием.</p><a class="button" href="#contacts">Заказать →</a></article><article class="service"><span>03</span><h3>Каталог / Прототип</h3><p>Структурированный каталог услуг или товаров с интерактивным прототипом.</p><a class="button" href="#contacts">Заказать →</a></article></div></div></section>
+<section class="section" id="process"><div class="wrap"><div class="eyebrow">Процесс</div><h2 class="title">Как проходит работа</h2><div class="process"><article class="step"><span>01</span><h3>Идея</h3><p>Разбираем задачу, аудиторию и цель проекта.</p></article><article class="step"><span>02</span><h3>Прототип</h3><p>Прорабатываем структуру и ключевые страницы.</p></article><article class="step"><span>03</span><h3>Сборка и правки</h3><p>Создаём дизайн, собираем сайт и уточняем детали.</p></article><article class="step"><span>04</span><h3>Публикация</h3><p>Проверяем адаптивность и запускаем проект.</p></article></div></div></section>
+<section class="section" id="contacts"><div class="wrap"><div class="cta"><h2>Есть задача?<br>Обсудим проект.</h2><div class="links"><a class="button accent" href="https://t.me/" target="_blank">Telegram ↗</a><a class="button" href="https://wa.me/" target="_blank">WhatsApp ↗</a><a class="button" href="mailto:hello@casestudio.kz">Email ↗</a></div></div></div></section></main>
+<footer><div class="wrap foot"><span>© 2026 CASE STUDIO</span><a href="#top">Наверх ↑</a></div></footer>
+<div class="overlay open" id="roleOverlay"><section class="dialog"><div class="brand">CASE STUDIO<i>.</i></div><div id="rolePicker" style="margin-top:40px"><h2>Выберите режим</h2><p>Выберите, как вы хотите просмотреть портфолио.</p><div class="roles"><button class="role" id="client"><span>Я клиент</span><span>↗</span></button><button class="role" id="seller"><span>Я продавец</span><span>↗</span></button></div></div><form id="login" hidden><button type="button" class="button" id="back">← Назад</button><div class="field full"><label>Логин</label><input id="loginName" required></div><div class="field full"><label>Пароль</label><input id="loginPass" type="password" required></div><p class="error" id="loginError"></p><button class="button accent full" type="submit">Войти</button></form></section></div>
+<div class="overlay" id="workOverlay"><section class="dialog wide"><button class="close" data-close="workOverlay">×</button><h2 style="margin-bottom:22px">Карточка работы</h2><form id="workForm"><div class="field full"><label>Название проекта</label><input id="title" required></div><div class="field"><label>Категория</label><select id="category"><option>Лендинг</option><option>Онлайн-запись</option><option>Промо-сайт</option><option>Другое</option></select></div><div class="field"><label>Ссылка на сайт</label><input id="url" type="url"></div><div class="field full"><label>Краткое описание</label><textarea id="short" required></textarea></div><div class="field full"><label>Подробное описание</label><textarea id="full" required></textarea></div><div class="field full"><label>Обложка: ссылка или загрузка</label><input id="imageUrl" type="url" placeholder="https://example.com/image.jpg"><input id="imageFile" type="file" accept="image/*"></div><p class="error" id="workError"></p><div class="actionsForm"><button type="button" class="button" data-close="workOverlay">Отмена</button><button class="button accent" type="submit">Сохранить</button></div></form></section></div>
+<div class="overlay" id="detailOverlay"><section class="dialog wide"><button class="close" data-close="detailOverlay">×</button><img class="coverDetail" id="detailImage"><div class="detailBody"><div class="eyebrow" id="detailCategory"></div><h2 id="detailTitle"></h2><p id="detailDescription"></p><a class="button accent" id="detailLink" target="_blank" hidden>Открыть сайт ↗</a></div></section></div>
+<script>
+const key="case-studio-works-v1",roleOverlay=document.querySelector("#roleOverlay"),grid=document.querySelector("#grid"),addTop=document.querySelector("#addTop");let role=null,works=[],filter="Все",editId=null,uploaded="";
+try{works=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(works))works=[]}catch(e){works=[]}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function open(o){o.classList.add("open");document.body.style.overflow="hidden"}function close(o){o.classList.remove("open");if(!document.querySelector(".overlay.open"))document.body.style.overflow=""}
+function render(){addTop.hidden=role!="seller";const list=filter=="Все"?works:works.filter(w=>w.category==filter);if(!list.length){grid.innerHTML='<div class="empty"><div><h3>'+ (role=="seller"?"Вы ещё не добавили ни одного кейса":"Работы скоро появятся")+'</h3><p>'+ (role=="seller"?"Добавьте первый проект, чтобы заполнить портфолио.":"Здесь появятся выбранные проекты студии.")+'</p>'+ (role=="seller"?'<button class="button accent" id="addFirst">+ Добавить первую работу</button>':"")+'</div></div>';if(document.querySelector("#addFirst"))document.querySelector("#addFirst").onclick=()=>openForm();return}grid.innerHTML=list.map(w=>'<article class="card"><div class="cover"><img src="'+esc(w.image)+'" alt="'+esc(w.title)+'"></div><div class="body"><h3>'+esc(w.title)+"</h3><p>"+esc(w.short)+"</p><div class=\"cardActions\"><button class=\"button\" data-detail=\""+esc(w.id)+'">Открыть подробнее</button>'+ (role=="seller"?'<button class="button" data-edit="'+esc(w.id)+'">Редактировать</button><button class="button danger" data-delete="'+esc(w.id)+'">Удалить</button>':"")+"</div></div></article>").join("")}
+document.querySelector("#client").onclick=()=>{role="client";close(roleOverlay);render()};document.querySelector("#seller").onclick=()=>{document.querySelector("#rolePicker").hidden=true;document.querySelector("#login").hidden=false};document.querySelector("#back").onclick=()=>{document.querySelector("#rolePicker").hidden=false;document.querySelector("#login").hidden=true};document.querySelector("#switchRole").onclick=()=>{role=null;document.querySelector("#rolePicker").hidden=false;document.querySelector("#login").hidden=true;render();open(roleOverlay)};document.querySelector("#login").onsubmit=e=>{e.preventDefault();if(loginName.value.trim()=="ADMIN"&&loginPass.value=="admin"){role="seller";close(roleOverlay);render()}else loginError.textContent="Неверный логин или пароль"};
+document.querySelector("#menu").onclick=()=>document.querySelector("#navlinks").classList.toggle("open");document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x==b));render()});
+function openForm(w){if(role!="seller")return;editId=w?w.id:null;document.querySelector("#workForm").reset();workError.textContent="";if(w){title.value=w.title;category.value=w.category;url.value=w.url||"";short.value=w.short;full.value=w.full;imageUrl.value=w.image.startsWith("data:")?"":w.image;uploaded=w.image.startsWith("data:")?w.image:""}open(workOverlay)}
+addTop.onclick=()=>openForm();imageFile.onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader;r.onload=()=>uploaded=r.result;r.readAsDataURL(f)};
+workForm.onsubmit=e=>{e.preventDefault();if(role!="seller")return;const image=uploaded||imageUrl.value.trim();if(!title.value.trim()||!short.value.trim()||!full.value.trim()||!image){workError.textContent="Заполните поля и добавьте обложку.";return}const item={id:editId||String(Date.now()),title:title.value.trim(),category:category.value,url:url.value.trim(),short:short.value.trim(),full:full.value.trim(),image};works=editId?works.map(w=>w.id==editId?item:w):[item,...works];localStorage.setItem(key,JSON.stringify(works));close(workOverlay);render()};
+grid.onclick=e=>{const d=e.target.closest("[data-detail]"),ed=e.target.closest("[data-edit]"),de=e.target.closest("[data-delete]");if(d){const w=works.find(x=>x.id==d.dataset.detail);detailImage.src=w.image;detailCategory.textContent=w.category;detailTitle.textContent=w.title;detailDescription.textContent=w.full;detailLink.hidden=!w.url;if(w.url)detailLink.href=w.url;open(detailOverlay)}if(ed){const w=works.find(x=>x.id==ed.dataset.edit);openForm(w)}if(de&&role=="seller"){works=works.filter(w=>w.id!=de.dataset.delete);localStorage.setItem(key,JSON.stringify(works));render()}};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>close(document.querySelector("#"+b.dataset.close)));document.querySelectorAll(".overlay").forEach(o=>o.onclick=e=>{if(e.target==o)close(o)});document.onkeydown=e=>{if(e.key=="Escape")document.querySelectorAll(".overlay.open").forEach(close)};
+render();
+</script></body></html>
